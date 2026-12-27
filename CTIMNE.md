@@ -54,7 +54,9 @@ Aby přílohy přistály rovnou na správném místě, přesměruj napřed staho
 Pak v kroku 4 klikni na *Stáhnout všechny přílohy z desky*. Prohlížeč se jednou
 zeptá, jestli povolit stahování více souborů — povol to. Názvy souborů neměň.
 
-Pak stáhni kontrolní seznam CSV a porovnej, že ve složce nic nechybí.
+Potom klikni na *Zkontrolovat složku prilohy…* a vyber `docs/prilohy/`. Kontrola
+spáruje soubory podle názvu a velikosti, i když je prohlížeč uložil s příponou
+`-2`, a vypíše, co chybí nebo přebývá. Teprve pak stahuj `data.js`.
 
 Rychlejší cesta přes Terminál (vyžaduje důvěryhodný certifikát serveru):
 

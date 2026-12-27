@@ -198,8 +198,9 @@ tbody tr:nth-child(even) td { background: var(--radek); }
     <h2><span class="cislo">4</span>Export na web</h2>
     <div class="telo">
       <p class="napoveda">
-        Stáhni <code>data.js</code> a nahraj ho do kořene webu. Přílohy patří do složky
-        <code>prilohy/</code> pod přesně těmi názvy, které jsou v kontrolním seznamu.
+        Postupuj podle čísel na tlačítkách. Přílohy patří do složky <code>docs/prilohy/</code>;
+        <strong>nepřejmenovávej je</strong> — kontrola složky si je najde podle názvu a velikosti
+        a skutečné názvy zapíše do <code>data.js</code>. Soubory zůstávají v počítači, nikam se neposílají.
       </p>
       <div class="mrizka m2" style="margin-bottom:14px">
         <div>
@@ -217,13 +218,16 @@ tbody tr:nth-child(even) td { background: var(--radek); }
         <input type="text" id="fUpozorneni" placeholder="např. Úřední deska je dočasně provozována ve zjednodušené podobě.">
       </div>
       <div class="akce">
-        <button id="btnData">Stáhnout data.js</button>
-        <button class="vedlejsi" id="btnPrilohy">Stáhnout všechny přílohy z desky</button>
+        <button class="vedlejsi" id="btnPrilohy">1. Stáhnout všechny přílohy z desky</button>
+        <button class="vedlejsi" id="btnSlozka">2. Zkontrolovat složku prilohy…</button>
+        <button id="btnData">3. Stáhnout data.js</button>
+        <input type="file" id="slozkaPriloh" webkitdirectory multiple hidden>
         <button class="vedlejsi" id="btnCsv">Stáhnout kontrolní seznam příloh (CSV)</button>
         <button class="vedlejsi" id="btnZaloha">Stáhnout zálohu (JSON)</button>
         <button class="vedlejsi" id="btnObnov">Obnovit ze zálohy…</button>
         <input type="file" id="souborZaloha" accept=".json" hidden>
       </div>
+      <div id="hlaskaSlozka"></div>
       <div id="hlaskaExport"></div>
     </div>
   </section>
@@ -281,7 +285,7 @@ function stahni(nazev, obsah, typ) {
 
 function kb(bytes) {
   if (!bytes && bytes !== 0) return "";
-  return (bytes / 1024).toFixed(1).replace(".", ",") + " kB";
+  return (bytes / 1000).toFixed(1).replace(".", ",") + " kB";
 }
 
 /* ---------------------------------------------- parser desky DESÚ */
@@ -379,40 +383,128 @@ function parsuj(html) {
   return vysledek;
 }
 
-/* Stejný název souboru u více vyvěšení:
-   - shodná velikost → jde o tentýž dokument, oba odkazy míří na jeden soubor
-   - odlišná velikost → jsou to různé dokumenty, názvy se odliší prefixem s ID */
+/* Stejný název u příloh s různým ID může znamenat tentýž i jiný dokument.
+   Podle výpisu to poznat nejde, proto se dočasně odliší prefixem s ID.
+   Skutečný název souboru doplní až kontrola složky. */
 function srovnejNazvy(vsechny) {
   var podleNazvu = {};
+  function id(p) { var m = (p.zdroj || "").match(/idPriloha=(\d+)/); return m ? m[1] : ""; }
   vsechny.forEach(function (z) {
     z.prilohy.forEach(function (p) {
-      var zaklad = p.nazev;
-      (podleNazvu[zaklad] = podleNazvu[zaklad] || []).push(p);
+      (podleNazvu[p.nazev] = podleNazvu[p.nazev] || []).push(p);
     });
   });
-  var prejmenovane = [];
   Object.keys(podleNazvu).forEach(function (nazev) {
-    var skupina = podleNazvu[nazev];
-    var ids = {}, velikosti = {};
-    skupina.forEach(function (p) {
-      var id = (p.zdroj || "").match(/idPriloha=(\d+)/);
-      p._id = id ? id[1] : "";
-      ids[p._id] = 1;
-      velikosti[p.velikost] = 1;
-    });
-    if (Object.keys(ids).length < 2) return;          // tentýž soubor vícekrát
-    if (Object.keys(velikosti).length < 2) {          // různá ID, stejná velikost
-      skupina.forEach(function (p) { p.soubor = nazev; });
-      return;
-    }
-    skupina.forEach(function (p) {                    // různá ID i velikost
-      if (p._id) {
-        p.soubor = p._id + "-" + nazev;
-        prejmenovane.push({ puvodni: nazev, novy: p.soubor, velikost: p.velikost });
-      }
+    var ids = {};
+    podleNazvu[nazev].forEach(function (p) { ids[id(p)] = 1; });
+    var vic = Object.keys(ids).length > 1;
+    podleNazvu[nazev].forEach(function (p) {
+      p.soubor = vic && id(p) ? id(p) + "-" + nazev : nazev;
     });
   });
-  return prejmenovane;
+}
+
+/* ------------------------------------------- kontrola složky příloh */
+
+var slozkaOvereno = false;   // platí jen do další změny záznamů
+
+function nfc(s) { return String(s || "").normalize("NFC"); }
+
+/* Bez přípony, kterou prohlížeč přidá druhému souboru téhož názvu:
+   Safari „x-2.pdf“, Chrome „x (1).pdf“. */
+function bezPoradi(n) { return nfc(n).replace(/(?:-\d+| \(\d+\))(\.[^.]+)$/, "$1"); }
+
+/* Deska uvádí velikost na desetinu a počítá 1 kB = 1000 B („481,9 kB“).
+   Starší ručně přidané záznamy mají 1 kB = 1024 B, proto se u nich zkusí obojí. */
+function velikostSedi(text, bajty, rucni) {
+  var m = String(text || "").replace(/\s/g, "").match(/^([\d.,]+)(B|kB|KB|MB|GB)$/);
+  if (!m) return true;                       // velikost neznáme, rozhodne název
+  var mocnina = { B: 0, kB: 1, KB: 1, MB: 2, GB: 3 }[m[2]];
+  var cislo = parseFloat(m[1].replace(",", "."));
+  return (rucni ? [1000, 1024] : [1000]).some(function (k) {
+    return Math.abs(bajty / Math.pow(k, mocnina) - cislo) <= 0.0501;
+  });
+}
+
+function bajty(f) {
+  return new Promise(function (ok, chyba) {
+    var r = new FileReader();
+    r.onload = function () { ok(new Uint8Array(r.result)); };
+    r.onerror = function () { chyba(new Error("Soubor " + f.name + " nejde přečíst.")); };
+    r.readAsArrayBuffer(f);
+  });
+}
+
+async function stejnyObsah(f, g) {
+  if (f.size !== g.size) return false;
+  var a = await bajty(f), b = await bajty(g);
+  for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+async function zkontrolujSlozku(soubory) {
+  soubory = soubory.filter(function (f) { return f.name.charAt(0) !== "."; });
+  var v = { ok: 0, upraveno: [], chybi: [], nejasne: [], navic: [] };
+  var pouzite = {};
+  for (var i = 0; i < zaznamy.length; i++) {
+    for (var j = 0; j < zaznamy[i].prilohy.length; j++) {
+      var p = zaznamy[i].prilohy[j], z = zaznamy[i];
+      var sedi = soubory.filter(function (f) { return velikostSedi(p.velikost, f.size, !p.zdroj && z.puvod !== "DESÚ"); });
+      var nalez = sedi.filter(function (f) { return nfc(f.name) === nfc(p.soubor); })[0];
+      if (!nalez) {
+        var kand = sedi.filter(function (f) {
+          return nfc(f.name) === nfc(p.nazev) || bezPoradi(f.name) === nfc(p.nazev) ||
+                 nfc(f.name).replace(/^\d+-/, "") === nfc(p.nazev);   // dříve ručně přejmenované
+        });
+        if (!kand.length) { v.chybi.push({ z: z, p: p }); continue; }
+        var ruzne = false;
+        for (var k = 1; k < kand.length; k++) {
+          if (!(await stejnyObsah(kand[0], kand[k]))) ruzne = true;
+        }
+        if (ruzne) {
+          kand.forEach(function (f) { pouzite[f.name] = 1; });
+          v.nejasne.push({ z: z, p: p, kand: kand }); continue;
+        }
+        nalez = kand.filter(function (f) { return nfc(f.name) === nfc(p.nazev); })[0] || kand[0];
+      }
+      if (p.soubor !== nalez.name) { v.upraveno.push(nalez.name); p.soubor = nalez.name; }
+      pouzite[nalez.name] = 1;
+      v.ok++;
+    }
+  }
+  v.navic = soubory.filter(function (f) { return !pouzite[f.name]; }).map(function (f) { return f.name; });
+  return v;
+}
+
+function vypisKontroly(v) {
+  function polozka(x) {
+    return "<code>" + esc(x.p.nazev) + "</code> (" + esc(x.p.velikost) + ") — " + esc(x.z.znacka) +
+      (x.p.zdroj ? ' — <a href="' + esc(x.p.zdroj) + '">stáhnout znovu</a>' : "");
+  }
+  var h = "";
+  if (!v.chybi.length && !v.nejasne.length) {
+    h += '<div class="hlaska ok"><strong>Přílohy jsou v pořádku:</strong> všech ' + v.ok +
+      ' odkazů má svůj soubor. Teď stáhni <code>data.js</code>.</div>';
+  } else {
+    h += '<div class="hlaska varuj">V pořádku je ' + v.ok + ' odkazů. Zbytek vyřeš a kontrolu spusť znovu.</div>';
+  }
+  if (v.chybi.length) {
+    h += '<div class="hlaska chyba"><strong>Ve složce chybí nebo má jinou velikost (' + v.chybi.length +
+      '):</strong><br>' + v.chybi.map(polozka).join("<br>") + '</div>';
+  }
+  if (v.nejasne.length) {
+    h += '<div class="hlaska chyba"><strong>Různé dokumenty se stejným názvem i velikostí (' +
+      v.nejasne.length + '):</strong> aplikace nepozná, který kam patří. Otevři je a každý přejmenuj ' +
+      'na uvedený název.<br>' + v.nejasne.map(function (x) {
+        return polozka(x) + " → přejmenovat na <code>" + esc(x.p.soubor) + "</code>";
+      }).join("<br>") + '</div>';
+  }
+  if (v.navic.length) {
+    h += '<div class="hlaska varuj"><strong>Soubory navíc, na které deska neodkazuje (' + v.navic.length +
+      '):</strong> na webu by zůstaly veřejně ke stažení, ze složky je odstraň.<br>' +
+      v.navic.map(function (n) { return "<code>" + esc(n) + "</code>"; }).join("<br>") + '</div>';
+  }
+  $("hlaskaSlozka").innerHTML = h;
 }
 
 function odEntit(s) {
@@ -474,8 +566,6 @@ function vykresli() {
 
 function zkontroluj() {
   var potize = [];
-  var nazvySouboru = {};
-  var shodneNazvy = {};
 
   zaznamy.forEach(function (z) {
     if (!z.znacka) potize.push("Záznam „" + z.nazev + "“ nemá číslo jednací.");
@@ -485,10 +575,6 @@ function zkontroluj() {
       potize.push(z.znacka + ": datum sejmutí je dříve než datum vyvěšení.");
     if (!z.prilohy.length)
       potize.push(z.znacka + ": k vyvěšení není připojen žádný dokument.");
-    z.prilohy.forEach(function (p) {
-      if (nazvySouboru[p.soubor]) shodneNazvy[p.soubor] = 1;
-      nazvySouboru[p.soubor] = 1;
-    });
   });
 
   /* Dokumenty, kterým doba vyvěšení uplyne dříve, než se čeká obnovení ESPISu. */
@@ -503,24 +589,6 @@ function zkontroluj() {
   } else {
     html += '<div class="hlaska ok">Všechny záznamy mají vyplněná povinná pole i dokumenty.</div>';
   }
-  var prej = window.POSLEDNI_PREJMENOVANI || [];
-  if (prej.length) {
-    html += '<div class="hlaska varuj"><strong>Různé dokumenty se stejným názvem — přejmenuj je:</strong><br>' +
-      prej.map(function (p) {
-        return 'soubor o velikosti ' + esc(p.velikost) + ' přejmenuj z <code>' +
-               esc(p.puvodni) + '</code> na <code>' + esc(p.novy) + '</code>';
-      }).join("<br>") + '</div>';
-  }
-  var shodne = Object.keys(shodneNazvy).filter(function (n) {
-    return !prej.some(function (p) { return p.novy === n; });
-  });
-  if (shodne.length) {
-    html += '<div class="hlaska ok"><strong>Dvojí výskyt téhož dokumentu:</strong> ' +
-            shodne.map(esc).join(", ") +
-            '. Mají shodnou velikost, jde tedy o tentýž soubor u dvou vyvěšení. ' +
-            'Ve složce Stahování smaž kopie, které Safari pojmenoval s příponou ' +
-            '<code>-2</code>, a ponech jednu.</div>';
-  }
   if (brzy) {
     html += '<div class="hlaska varuj">' + brzy + ' dokumentům uplyne doba vyvěšení do 31. 1. 2027. ' +
             'Ze statické desky zmizí samy v den sejmutí, ale po obnovení ESPISu je potřeba ' +
@@ -532,6 +600,8 @@ function zkontroluj() {
 /* ----------------------------------------------------------- uložení */
 
 function uloz() {
+  slozkaOvereno = false;
+  $("hlaskaSlozka").innerHTML = "";
   try { localStorage.setItem(KLIC, JSON.stringify({ zaznamy: zaznamy, poradi: poradiRucnich })); }
   catch (e) { /* soukromé okno nebo plná kvóta — práce pokračuje, jen se neobnoví */ }
 }
@@ -625,7 +695,7 @@ $("btnNacti").addEventListener("click", function () {
         }
       } else { zaznamy.push(n); pridano++; }
     });
-    window.POSLEDNI_PREJMENOVANI = srovnejNazvy(zaznamy);
+    srovnejNazvy(zaznamy);
     uloz(); vykresli();
     hlaska("hlaskaImport", "ok", "Načteno <strong>" + nove.length + "</strong> záznamů z desky DESÚ — " +
       pridano + " nových, " + aktualizovano + " aktualizovaných. " +
@@ -702,7 +772,29 @@ $("btnVycisti").addEventListener("click", function () { vycisti(); $("hlaskaForm
 $("btnData").addEventListener("click", function () {
   if (!zaznamy.length) { hlaska("hlaskaExport", "chyba", "Deska je prázdná, není co exportovat."); return; }
   stahni("data.js", vyrobData(), "application/javascript");
-  hlaska("hlaskaExport", "ok", "Soubor <code>data.js</code> stažen. Nahraj ho do kořene webu — nic jiného se nemění.");
+  if (slozkaOvereno) {
+    hlaska("hlaskaExport", "ok", "Soubor <code>data.js</code> stažen. Nahraď jím soubor <code>docs/data.js</code>.");
+  } else {
+    hlaska("hlaskaExport", "varuj", "Soubor <code>data.js</code> stažen, ale <strong>přílohy nejsou ověřené</strong> " +
+      "a některé odkazy nemusí fungovat. Spusť krok 2 (Zkontrolovat složku prilohy) a <code>data.js</code> stáhni znovu.");
+  }
+});
+
+$("btnSlozka").addEventListener("click", function () {
+  if (!zaznamy.length) { hlaska("hlaskaSlozka", "chyba", "Deska je prázdná, není co kontrolovat."); return; }
+  $("slozkaPriloh").click();
+});
+$("slozkaPriloh").addEventListener("change", async function (ev) {
+  var soubory = Array.prototype.slice.call(ev.target.files);
+  ev.target.value = "";
+  if (!soubory.length) return;
+  hlaska("hlaskaSlozka", "varuj", "Kontroluji " + soubory.length + " souborů…");
+  try {
+    var v = await zkontrolujSlozku(soubory);
+    uloz();
+    slozkaOvereno = !v.chybi.length && !v.nejasne.length;
+    vypisKontroly(v);
+  } catch (e) { hlaska("hlaskaSlozka", "chyba", esc(e.message)); }
 });
 
 $("btnPrilohy").addEventListener("click", function () {
@@ -710,7 +802,7 @@ $("btnPrilohy").addEventListener("click", function () {
   var mam = {};
   zaznamy.forEach(function (z) {
     z.prilohy.forEach(function (p) {
-      if (p.zdroj && !mam[p.soubor]) { mam[p.soubor] = 1; ke.push(p); }
+      if (p.zdroj && !mam[p.zdroj]) { mam[p.zdroj] = 1; ke.push(p); }
     });
   });
   if (!ke.length) {
@@ -719,15 +811,14 @@ $("btnPrilohy").addEventListener("click", function () {
   }
   hlaska("hlaskaExport", "varuj", "Spouštím stahování " + ke.length + " příloh. " +
     "Prohlížeč se nejspíš jednou zeptá, jestli povolit stahování více souborů — povol to. " +
-    "Soubory přistanou ve složce Stahování, odtud je přesuň do <code>web/prilohy/</code>.");
+    "Soubory pak musí být ve složce <code>docs/prilohy/</code>.");
 
   /* Stahuje se po jednom s prodlevou — prohlížeč jinak část požadavků zahodí. */
   var i = 0;
   (function dalsi() {
     if (i >= ke.length) {
       hlaska("hlaskaExport", "ok", "Odesláno " + ke.length + " požadavků na stažení. " +
-        "Ve složce Stahování zkontroluj, že máš všech " + ke.length + " souborů, " +
-        "a porovnej je s kontrolním seznamem CSV.");
+        "Počkej, až se stáhne poslední, a pokračuj krokem 2 (Zkontrolovat složku prilohy).");
       return;
     }
     var a = document.createElement("a");
