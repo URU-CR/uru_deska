@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Detail vyvěšení — Úřední deska ÚRÚ ČR</title>
 <link rel="stylesheet" href="css/deska.css">
-<script src="data.js"></script>
+<script>
+/* Data se načítají pokaždé pod jinou adresou, aby prohlížeč ani kiosek
+   neukazoval starší verzi z mezipaměti. */
+document.write('<script src="data.js?v=' + Date.now() + '"><\/script>');
+</script>
 <script src="js/deska.js"></script>
 <script>document.documentElement.setAttribute("data-urad", Deska.klicUradu());</script>
 </head>
