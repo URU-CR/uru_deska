@@ -1,6 +1,44 @@
 /* Úřední deska — data vygenerovaná 31.12.2026 */
 window.EDESKA = [
  {
+  "id": "r3",
+  "puvod": "MD",
+  "kategorie": "Správní řízení",
+  "nazev": "Řízení o odvoláních proti rozhodnutí Dopravního a energetického stavebního úřadu č. j. DESU/112/016725/26 ze dne 03.06.2026 o povolení stavby označené „Dálnice D49, stavba 4901 Hulín-Fryšták“ v rozsahu stavebního objektu SO 327 - RN v km 4,700 vpravo – seznámení s podklady pro vydání rozhodnutí",
+  "znacka": "MD/45388/2026/910",
+  "od": "01.01.2027",
+  "do": "18.01.2027",
+  "odIso": "2027-01-01",
+  "doIso": "2027-01-18",
+  "oblast": "",
+  "puvodce": "Ministerstvo dopravy",
+  "adresat": "Úřad rozvoje území České republiky, Úřední deska, IČO: 24858234",
+  "internetOd": "01.01.2027",
+  "prevzatoDne": "01.01.2027",
+  "prilohy": [
+   {
+    "nazev": "MZE-64725_2026-15111 (k povolení nakládání s vodami).pdf",
+    "velikost": "389,5 kB",
+    "soubor": "MZE-64725_2026-15111 (k povolení nakládání s vodami).pdf"
+   },
+   {
+    "nazev": "MZP_2026_560_1737 (EIA, potvrzení)_a.pdf",
+    "velikost": "869,7 kB",
+    "soubor": "MZP_2026_560_1737 (EIA, potvrzení)_a.pdf"
+   },
+   {
+    "nazev": "MZP_2026_560_1738 (JES, potvrzení)_a.pdf",
+    "velikost": "665,3 kB",
+    "soubor": "MZP_2026_560_1738 (JES, potvrzení)_a.pdf"
+   },
+   {
+    "nazev": "USUSDP03_SPR_56_Veřejná_vyhláška_vyrozumění_o_možnosti_seznámit_se_s_podklady_pro_vydání_rozhodnutí_MD_45388_2026_910_8.pdf",
+    "velikost": "354,2 kB",
+    "soubor": "USUSDP03_SPR_56_Veřejná_vyhláška_vyrozumění_o_možnosti_seznámit_se_s_podklady_pro_vydání_rozhodnutí_MD_45388_2026_910_8.pdf"
+   }
+  ]
+ },
+ {
   "id": "11737",
   "puvod": "DESÚ",
   "kategorie": "Správní řízení",
